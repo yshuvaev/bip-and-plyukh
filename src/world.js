@@ -46,7 +46,7 @@ function buildPlyukh(){
  const scarf=add(rig,new THREE.TorusGeometry(.55,.12,10,32),materials.pink,0,1.47,0);scarf.rotation.x=Math.PI/2;
  const tail=add(rig,rounded(.25,.55,.09,.07),materials.pink,.32,1.12,.62);tail.rotation.z=.2;
  for(let i=0;i<3;i++)add(rig,rounded(.035,.12,.04,.01),materials.cream,.24+i*.07,.86,.682);
- const arms=[1,-1].map(s=>{const p=new THREE.Group();p.position.set(s*.62,1.44,0);rig.add(p);const wing=ellipsoid(p,materials.blue,s*.04,-.35,0,.2,.47,.16);wing.rotation.z=s*.1;return p;});
+ const arms=[1,-1].map(s=>{const p=new THREE.Group();p.position.set(s*.72,1.44,.18);rig.add(p);const wing=ellipsoid(p,materials.blue,s*.04,-.42,0,.2,.54,.16);wing.rotation.z=s*.1;return p;});
  const feet=[-1,1].map(s=>ellipsoid(rig,materials.yellow,s*.32,.16,.16,.3,.13,.39));
  return {root,rig,faceRig,eyes,mouth:beak,arms,feet,angles:POSES.down.slice()};
 }
@@ -72,7 +72,7 @@ export class World{
   for(let i=0;i<5;i++){const m=add(this.scene,new THREE.OctahedronGeometry(.07+i%2*.035),mat([0xedbf77,0xacc7a1,0xebaa97][i%3]),Math.sin(i*2.7)*2.8,2.5+Math.cos(i)*.45,-1.6);this.decor.push(m);}
   this.clock=new THREE.Clock();this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(canvas.parentElement);this.resize();this.animate();
  }
- resize(){const {width,height}=this.canvas.parentElement.getBoundingClientRect();if(!width||!height)return;this.renderer.setSize(width,height,false);const aspect=width/height;const h=aspect<.9?6.6:5.7;this.camera.left=-h*aspect/2;this.camera.right=h*aspect/2;this.camera.top=h/2;this.camera.bottom=-h/2;this.camera.updateProjectionMatrix();}
+ resize(){const {width,height}=this.canvas.getBoundingClientRect();if(!width||!height)return;this.renderer.setSize(width,height,false);const aspect=width/height;const h=this.mode==='learn'?4.4:aspect<.9?6.6:5.7;this.camera.left=-h*aspect/2;this.camera.right=h*aspect/2;this.camera.top=h/2;this.camera.bottom=-h/2;this.camera.updateProjectionMatrix();}
  setMode(mode){this.mode=mode;this.dance=mode==='dance'||mode==='finale';this.liveAngles=null;if(['learn','dance','work','finale'].includes(mode))this.bipAwake=true;else this.bipAwake=false;}
  setPose(pose){this.pose=pose;this.liveAngles=null;}
  setAngles(angles){if(angles?.length===2&&angles.every(Number.isFinite))this.liveAngles=angles;}
@@ -81,22 +81,26 @@ export class World{
   [this.plyukh,this.bip].forEach((c,i)=>{
    const awake=i===0||this.bipAwake;let target=POSES.down;
    if(this.mode==='learn'&&i===0)target=POSES[this.pose];
+   if(this.mode==='learn'&&i===1&&this.liveAngles)target=this.liveAngles;
    if(this.mode==='dance')target=i===1?(this.liveAngles||POSES[this.pose]):POSES[this.pose];
    if(this.mode==='finale')target=POSES[['up','side','down','side'][Math.floor(t*1.6)%4]];
    if(this.mode==='hello'&&i===0)target=[Math.sin(t*2)*.25+2.3,-.15];
    if(this.mode==='wake'&&i===0)target=[.7,-.7];
    if(this.mode==='work')target=i===1?[1+Math.sin(t*2)*.55,-.7+Math.sin(t*2+.6)*.3]:[.1,-.8];
+   // A broad Y keeps the penguin's raised flippers clear of its round head.
+   if(i===0&&target===POSES.up)target=[2.28,-2.28];
    c.arms.forEach((a,j)=>{c.angles[j]+=(target[j]-c.angles[j])*blend;a.rotation.z=c.angles[j];});
-   const bounce=this.dance?.045*(1+Math.sin(t*6)):Math.sin(t*2+i)*.012;
+   const groove=this.dance||this.trainingActive;
+   const bounce=groove?.045*(1+Math.sin(t*Math.PI*4)):Math.sin(t*2+i)*.012;
    c.rig.position.y=awake?bounce+this.burst*Math.abs(Math.sin(t*12))*.18:0;
-   c.rig.rotation.z=awake?(this.dance?Math.sin(t*3)*.06:Math.sin(t*1.2+i)*.015):.035;
+   c.rig.rotation.z=awake?(groove?Math.sin(t*Math.PI*2)*.06:Math.sin(t*1.2+i)*.015):.035;
    c.faceRig.rotation.z=awake?Math.sin(t*1.1+i)*.035:.08;
    c.faceRig.rotation.x=awake?0:.15;
    const blink=(Math.sin(t*1.3+i)>.994)? .1:1;
    c.eyes.forEach(e=>{e.scale.y=i===0?.096*(awake?blink:.1):awake?blink:.1;});
    if(i===0){c.mouth.scale.y=this.speaking==='plyukh'?1+Math.abs(Math.sin(t*17))*.25:1;}
    else{c.mouth.scale.y=this.speaking==='bip'?1+Math.abs(Math.sin(t*18))*3:1;c.antenna.material.emissive=new THREE.Color(this.burst>0.1?0xcc7045:0x000000);}
-   c.feet.forEach((f,j)=>{f.rotation.x=this.dance?Math.sin(t*6+j*Math.PI)*.13:0;});
+   c.feet.forEach((f,j)=>{f.rotation.x=groove?Math.sin(t*Math.PI*4+j*Math.PI)*.13:0;});
   });
   this.decor.forEach((m,i)=>{if(i>1){m.rotation.y=t*.4;m.rotation.z=t*.2+i;m.position.y=2.7+Math.sin(t+i)*.25;}});
   this.renderer.render(this.scene,this.camera);

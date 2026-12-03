@@ -13,11 +13,11 @@ async def main():
         for _ in range(3):await page.click('#clap')
         assert await page.evaluate('bipShow.getState().claps')==3
         await page.click('#clap')
-        for key in ['up','side','down']:
-            await page.click(f'[data-pose="{key}"]');await page.click('#save-pose')
-        assert len(await page.evaluate('bipShow.getState().examples'))==3
+        await page.click('#lesson-demo')
+        await page.wait_for_function("bipShow.getState().lesson.state==='running'",timeout=15000)
+        assert not await page.evaluate('bipShow.getState().examples')
         await page.screenshot(path=str(out/'desktop-learn.png'))
-        await page.click('#go-dance');await page.click('#record')
+        await page.click('[data-scene="3"]');await page.click('#record')
         for key in ['up','side','down']:
             await page.click(f'[data-pose="{key}"]');await page.wait_for_timeout(500)
         await page.click('#record')
@@ -30,7 +30,8 @@ async def main():
         await page.screenshot(path=str(out/'desktop-finale.png'))
         # Permission denial must preserve usable button controls.
         await page.click('[data-scene="2"]');await page.click('#camera-toggle');await page.wait_for_timeout(1500)
-        assert await page.locator('#save-pose').is_enabled()
+        assert await page.locator('#lesson-demo').is_enabled()
+        assert await page.locator('#lesson-start').is_disabled()
         assert not await page.evaluate('bipShow.getState().camera')
         await page.click('#guide-open');assert await page.locator('#guide').is_visible();await page.click('#guide-close')
         mobile=await browser.new_page(viewport={'width':390,'height':844},device_scale_factor=1,is_mobile=True,has_touch=True)

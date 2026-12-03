@@ -1,0 +1,52 @@
+import {LessonRound,LESSON_SEQUENCE,STEP_MS,TRAINING_STEPS,LESSON_MS} from './lesson-core.js';
+import {POSES} from './world.js';
+import {poseNames} from './vision.js';
+const $=s=>document.querySelector(s);
+const names={up:'Вверх!',side:'В стороны!',down:'Вниз!'};
+export class DanceLesson{
+ constructor({world,sound,say,enableSound,toast,svgPose,cameraButton,onCamera,onExamples,onDance,onContinue}){
+  Object.assign(this,{world,sound,say,enableSound,toast,svgPose,cameraButton,onCamera,onExamples,onDance,onContinue});
+  this.visible=false;this.camera=false;this.data=null;this.dataTime=0;this.uiTime=0;this.previewPose='down';this.frames=[];
+  this.round=new LessonRound({countdown:n=>{this.say(`count_${n}`);this.sound.countBeat?.();},step:s=>this.onStep(s),accepted:s=>{this.sound.chime();this.onExamples(this.round.examples);},finish:r=>this.finish(r)});
+ }
+ enter(){this.visible=true;this.reset();$('#training-monitor').hidden=false;$('#training-cue').hidden=false;$('#training-camera-slot').append($('#camera-panel'));this.world.resize?.();}
+ leave(){this.visible=false;this.round.cancel();this.sound.stopLessonMusic();this.world.trainingActive=false;$('#world').append($('#camera-panel'));$('#training-monitor').hidden=true;$('#training-cue').hidden=true;}
+ reset(){this.round.reset();this.world.trainingActive=false;this.world.setPose('down');this.sound.stopLessonMusic();this.frames=[];this.previewPose='down';this.pauseReason='';}
+ render(){const r=this.round,c=$('#scene-controls');if(!this.visible)return;
+  if(r.state==='ready')c.innerHTML=`<div class="lesson-prep"><span class="lesson-label">ПАУЗА ДЛЯ ВЕДУЩЕГО</span><strong>Позовите маленького помощника</strong><p>Пусть встанет в кадр. Остальные дети танцуют рядом. Начнём, когда все будут готовы.</p></div><div class="control-row">${this.cameraButton()}<button class="primary" id="lesson-start" ${this.camera?'':'disabled'}>Ребёнок готов <span>→</span></button></div><button id="lesson-demo" class="lesson-demo">Посмотреть танец без камеры ▷</button><p class="helper">5 секунд на подготовку · 72 секунды музыки · 18 движений</p>`;
+  else if(r.state==='complete'){const result=r.result,pass=result.passed,demo=r.mode==='demo';c.innerHTML=`<div class="lesson-result ${pass?'passed':''}"><span class="lesson-label">${demo?'ПРОСМОТР ЗАВЕРШЁН':pass?'ПРОВЕРКА ПРОЙДЕНА':'НУЖНО ЕЩЁ НЕМНОГО ПРАКТИКИ'}</span><strong>${demo?'Так будет выглядеть наш танец':pass?'Бип узнал все три движения!':'Музыка закончилась. Проверим результат.'}</strong><p>${demo?'Для проверки настоящих движений включите камеру и повторите раунд.':pass?'Каждая поза показана несколько раз и дважды узнана в проверочной части.':'Не все движения удалось уверенно увидеть и проверить. Это нормально: можно повторить раунд.'}</p>${this.resultRows()}</div><div class="control-row"><button class="primary" id="lesson-again">${pass?'Ещё один раунд':'Повторить раунд'} <span>↻</span></button><button class="secondary" id="go-dance">${pass?'Бип, повторяй!':'К свободному танцу'} <span>→</span></button></div>`;}
+  else c.innerHTML=`<div class="lesson-running"><div class="lesson-running-head"><span id="lesson-phase" class="lesson-label"></span><span id="lesson-time"></span></div><div class="lesson-progress"><i id="lesson-progress-fill"></i></div><div id="lesson-scores" class="lesson-scores"></div><p id="lesson-feedback" class="lesson-feedback" aria-live="polite"></p></div><div class="control-row"><button class="primary" id="lesson-pause">${r.state==='paused'?'Продолжить':'Пауза'} <span>${r.state==='paused'?'▷':'Ⅱ'}</span></button><button class="small-btn" id="lesson-again">Начать заново ↻</button>${r.state==='paused'&&!this.camera?this.cameraButton():''}</div><p class="helper">${r.mode==='demo'?'Демонстрация — камера не используется, обучение не подтверждается.':'Позы меняются сами. На смену движения — секунда, затем держим позу.'}</p>`;
+  this.bind('#camera-toggle',this.onCamera);this.bind('#lesson-start',()=>this.start('camera'));this.bind('#lesson-demo',()=>this.start('demo'));this.bind('#lesson-again',()=>{this.reset();this.say('learn');this.render();});this.bind('#go-dance',this.onContinue);this.bind('#lesson-pause',()=>this.togglePause());this.renderFrame(performance.now());
+ }
+ bind(sel,fn){const el=$(sel);if(el)el.onclick=fn;}
+ async start(mode){if(mode==='camera'&&!this.camera){this.toast('Сначала включите камеру');return;}await this.enableSound();this.sound.stopVoice();this.frames=[];this.onExamples({});this.round.start(performance.now(),mode);this.pauseReason='';this.sound.track='silent';this.render();}
+ onStep(s){this.previewPose=s.pose;this.world.setPose(s.pose);this.world.trainingActive=true;if(s.index===0)this.sound.startLessonMusic(0);this.say(s.index===0?'cue_start':s.index===TRAINING_STEPS?'cue_verify':`cue_${s.pose}`);}
+ observe(data,now){this.data=data;this.dataTime=now;if(!this.visible)return;this.round.observe(data,now);if(data){this.world.setAngles(data.angles);if(this.round.state==='running'&&this.round.mode==='camera'&&(!this.frames.length||this.round.elapsed-this.frames.at(-1).t>75))this.frames.push({t:this.round.elapsed,angles:[...data.angles],label:data.label,source:'camera'});}}
+ cameraChanged(active){this.camera=active;if(!this.visible)return;if(!active&&this.round.mode==='camera'&&['countdown','running'].includes(this.round.state))this.pause('Камера выключена. Включите её и продолжите.');this.render();}
+ pause(reason='Танец на паузе. Продолжим, когда будете готовы.'){this.round.pause(performance.now());this.pauseReason=reason;this.world.trainingActive=false;this.sound.pauseLessonMusic();this.sound.stopVoice();this.render();}
+ togglePause(){if(this.round.state!=='paused'){this.pause();return;}if(this.round.mode==='camera'&&!this.camera){this.toast('Сначала снова включите камеру');return;}if(this.round.mode==='camera'&&(!this.data||performance.now()-this.dataTime>700)){this.toast('Сначала покажите обе руки и плечи в камеру');return;}this.round.resume(performance.now());if(this.round.state==='running'){this.world.trainingActive=true;this.sound.startLessonMusic(this.round.elapsed/1000);}this.render();}
+ primaryAction(){if(this.round.state==='ready')this.start(this.camera?'camera':'demo');else if(this.round.state==='complete'){this.reset();this.render();}else this.togglePause();}
+ tick(now){if(!this.visible)return;this.round.tick(now);if(this.round.state==='running'&&this.round.mode==='demo'){const a=POSES[this.previewPose];this.world.setAngles(a);}if(now-this.uiTime>80){this.uiTime=now;this.renderFrame(now);}}
+ resultRows(){return `<div class="lesson-scores">${Object.keys(POSES).map(p=>`<div><span>${this.svgPose(p)}</span><b>${poseNames[p]}</b><small>${this.round.mode==='demo'?'Демо':`${this.round.trainCounts[p]} прим. · ${this.round.verifyCounts[p]}/2 проверок`}</small></div>`).join('')}</div>`;}
+ renderFrame(now){const r=this.round,mode=r.mode,active=r.state==='running',paused=r.state==='paused',count=r.state==='countdown';
+  const cue=$('#training-cue');if(!cue)return;
+  const ready=r.state==='ready',complete=r.state==='complete';const p=LESSON_SEQUENCE[Math.max(0,r.stepIndex)];
+  const phase=count?'ПРИГОТОВИЛИСЬ':paused?'ПАУЗА':ready?'ЖДЁМ НАШЕГО ПОМОЩНИКА':complete?'ТАНЕЦ ЗАВЕРШЁН':r.stepIndex>=TRAINING_STEPS?'ТЕПЕРЬ БИП УЗНАЁТ ПОЗЫ':'ПОВТОРЯЕМ ЗА ПЛЮХОМ';
+  const title=count?r.count:ready?'Вы готовы?':complete?(r.result?.passed?'Получилось!':'Спасибо за танец!'):names[p];
+  const hold=active&&r.elapsed%STEP_MS>=1500;const next=LESSON_SEQUENCE[r.stepIndex+1];
+  const sub=count?'Стартуем вместе!':paused?this.pauseReason:ready?'Камера снизу, Плюх показывает сверху':complete?'Результат — слева':`${hold?'Замри! Держим позу':'Покажи движение'}${next?` · дальше ${names[next].toLowerCase()}`:''}`;
+  cue.classList.toggle('countdown',count);cue.classList.toggle('on-hold',hold);cue.innerHTML=`<span>${phase}</span><strong>${title}</strong><small>${sub}</small>`;
+  $('#monitor-mode').textContent=mode==='demo'&&!ready?'ДЕМО · БЕЗ КАМЕРЫ':this.camera?'КАМЕРА · ТОЛЬКО НА УСТРОЙСТВЕ':'ЭКРАН НАШЕГО ПОМОЩНИКА';
+  $('#camera-placeholder').hidden=this.camera;const fresh=this.camera&&this.data&&now-this.dataTime<700;const seen=mode==='demo'&&active?p:fresh?this.data.label:null;
+  $('#live-pose-icon').innerHTML=this.svgPose(seen||'down');$('#live-pose-icon').classList.toggle('unknown',!seen);$('#live-pose-name').textContent=seen?poseNames[seen]:this.camera?'Покажите обе руки':'Здесь появится ваша поза';
+  $('#live-pose-detail').textContent=mode==='demo'&&!ready?'Демонстрационная поза':fresh?'Бип видит ваше движение':this.camera?'Руки и плечи целиком в кадре':'Включите камеру перед стартом';
+  if(!this.camera){$('#preview-silhouette').innerHTML=this.svgPose(mode==='demo'&&active?p:'down');$('#preview-label').textContent=mode==='demo'&&!ready?'Демонстрация движений':'Место для нашего танцора';}
+  $('#pose-confidence-fill').style.width=`${active?(r.acceptedSteps.has(r.stepIndex)?100:r.holdRatio*100):0}%`;
+  if($('#lesson-time'))$('#lesson-time').textContent=count?`Старт через ${r.count}`:`${Math.ceil((LESSON_MS-r.elapsed)/1000)} сек. осталось`;
+  if($('#lesson-phase'))$('#lesson-phase').textContent=paused?'НА ПАУЗЕ':count?'ОБРАТНЫЙ ОТСЧЁТ':r.stepIndex>=TRAINING_STEPS?`ПРОВЕРКА ${r.stepIndex-TRAINING_STEPS+1} / 6`:`ПРИМЕР ${r.stepIndex+1} / 12`;
+  if($('#lesson-progress-fill'))$('#lesson-progress-fill').style.width=`${r.elapsed/LESSON_MS*100}%`;
+  if($('#lesson-scores'))$('#lesson-scores').innerHTML=Object.keys(POSES).map(k=>`<div class="${k===p?'current':''}"><span>${this.svgPose(k)}</span><b>${poseNames[k]}</b><small>${mode==='demo'?'Демо':`${r.trainCounts[k]} прим. · ${r.verifyCounts[k]}/2 проверок`}</small></div>`).join('');
+  if($('#lesson-feedback'))$('#lesson-feedback').textContent=paused?this.pauseReason:count?'Успеваем встать на место.':mode==='demo'?'Плюх показывает движения. Это просмотр без проверки камеры.':r.acceptedSteps.has(r.stepIndex)?(r.stepIndex>=TRAINING_STEPS?'✓ Бип узнал движение по вашим примерам!':'✓ Пример сохранён. Продолжаем танцевать!'):!fresh?'Не вижу обе руки. Отойдите немного от камеры.':seen!==p?'Повторите движение Плюха — ничего нажимать не нужно.':'Отлично, задержитесь в этой позе…';
+ }
+ finish(result){this.sound.stopLessonMusic();this.sound.track='silent';this.world.trainingActive=false;if(this.frames.length>10)this.onDance(this.frames.slice());this.onExamples(this.round.examples);this.say(result.mode==='demo'?'lesson_demo_done':result.passed?'lesson_passed':'lesson_retry');this.render();}
+}

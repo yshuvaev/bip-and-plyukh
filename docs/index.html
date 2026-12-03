@@ -6,8 +6,8 @@
   <meta name="description" content="Бип и Плюх. Маленькое приключение про большой искусственный интеллект: хлопаем, учимся и танцуем вместе." />
   <title>Бип и Плюх — научим робота танцевать</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <script type="module" crossorigin src="./assets/index-BtZmch4Y.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-S_wUA7Rx.css">
+  <script type="module" crossorigin src="./assets/index-CVkdRVwF.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DYJBfEnI.css">
 </head>
 <body>
   <div id="app">
@@ -35,6 +35,16 @@
           <div class="work-card search-card"><span class="work-icon">⌕</span><strong>Поиск</strong><small>Собираю ответы на вопросы</small><div class="search-query">Почему пингвины не летают?</div><span class="work-result">Нашёл три подсказки</span></div>
         </div>
         <div id="camera-panel" hidden><video id="camera-video" autoplay playsinline muted></video><canvas id="skeleton"></canvas><span id="camera-state">Ищу позу…</span><button id="camera-close" aria-label="Выключить камеру">×</button></div>
+        <div id="training-cue" hidden></div>
+        <section id="training-monitor" hidden aria-label="Экран камеры и распознанной позы">
+          <div class="monitor-heading"><span class="live-dot"></span><span id="monitor-mode">ЭКРАН НАШЕГО ПОМОЩНИКА</span></div>
+          <div class="monitor-body">
+            <div id="training-camera-slot">
+              <div id="camera-placeholder"><div id="preview-silhouette"></div><span id="preview-label">Место для нашего танцора</span></div>
+            </div>
+            <div class="pose-readout"><span>БИП ВИДИТ</span><div id="live-pose-icon"></div><strong id="live-pose-name">Ждём движение</strong><small id="live-pose-detail"></small><div class="pose-confidence"><i id="pose-confidence-fill"></i></div></div>
+          </div>
+        </section>
         <div id="confetti" aria-hidden="true"></div>
       </div>
     </main>
@@ -43,7 +53,8 @@
     <dialog id="guide"><div class="dialog-head"><div><span class="eyebrow">ПУЛЬТ ВЕДУЩЕГО</span><h2>Всё готово к приключению</h2></div><button id="guide-close" class="icon-btn" aria-label="Закрыть">×</button></div>
       <p class="guide-intro">15 минут. Вы переключаете сцены, герои говорят и двигаются. Дети участвуют всем залом.</p>
       <div class="guide-grid"><div><h3>Сценарий</h3><ol class="schedule"><li><b>0:00–1:00</b><span>Знакомство с Плюхом.</span></li><li><b>1:00–2:00</b><span>Три хлопка — разбудить Бипа.</span></li><li><b>2:00–6:00</b><span>Повторить и сохранить три позы.</span></li><li><b>6:00–10:00</b><span>Управлять Бипом, записать и повторить танец.</span></li><li><b>10:00–13:00</b><span>Работа папы: документы, карты, поиск.</span></li><li><b>13:00–15:00</b><span>Общий финал и вопросы.</span></li></ol></div><div><h3>Как управлять</h3><p><kbd>←</kbd> <kbd>→</kbd> — переключать сцены<br><kbd>1</kbd> вверх · <kbd>2</kbd> в стороны · <kbd>3</kbd> вниз<br><kbd>Пробел</kbd> — хлопок или основное действие<br><kbd>M</kbd> — звук · <kbd>F</kbd> — полный экран</p><p>Камера: один ведущий движения в центре кадра, руки и плечи целиком видны. Остальные дети повторяют за ним. Распознавание выполняется на устройстве.</p><p>Кнопки работают и без камеры. Сохранённые примеры и танец — только схема движений в памяти страницы; фото и видео не записываются.</p></div></div>
-      <div class="guide-note"><b>Как устроено «обучение»</b><p>Готовая модель MediaPipe находит точки тела. Мы сохраняем ваши примеры поз, сравниваем с ними новые движения и передаём углы рук Бипу. Большую модель заново не обучаем. В режиме кнопок примеры демонстрационные — это отмечено на экране.</p></div>
+      <div class="guide-note"><b>Танцевальное обучение без переключений</b><p>Сначала пригласите ребёнка, включите камеру и проверьте, что обе руки видны. Нажмите «Ребёнок готов»: пять секунд отсчёта, затем 72 секунды музыки, 18 смен поз по четыре секунды. На переход даётся секунда; позу нужно удержать минимум 0,6 секунды. После первых 12 движений идут 6 проверочных. Всё происходит автоматически. Пробел ставит танец на паузу.</p><p>Успех показывается, когда для каждой позы собрано хотя бы два примера и пройдены обе проверки на новых повторениях. Примеры в проверочной части уже не меняются. Если камера не увидела достаточно движений, можно повторить раунд. Просмотр без камеры никогда не считается успешным обучением.</p></div>
+      <div class="guide-note"><b>Как устроено «обучение»</b><p>Готовая модель MediaPipe находит точки тела. Мы сохраняем ваши примеры поз, сравниваем с ними новые движения и передаём углы рук Бипу. Большую модель заново не обучаем. В режиме просмотра движения демонстрационные — это отмечено на экране. Короткая проверка показывает, что три позы узнаются в текущих условиях, но не гарантирует распознавание в любом освещении или с любым человеком.</p></div>
       <div class="guide-note"><b>Перед выступлением</b><p>Нажмите «Подготовить офлайн», дождитесь подтверждения и проверьте перезагрузку без интернета. Все библиотеки, модель, голоса и музыка доступны локально после подготовки. Проверьте проектор, колонки и камеру на своём ноутбуке. Музыка приглушается во время реплик и выключается на время прослушивания хлопков.</p><button id="offline" class="secondary">Подготовить офлайн <span>↓</span></button><span id="offline-state"></span></div>
       <details><summary>Источники и технологии</summary><p>Three.js (MIT), MediaPipe Tasks Vision (Apache-2.0), модель Pose Landmarker Lite. Голоса подготовлены локально с Piper, голос Denis (набор данных CC0), с разной высотой для двух персонажей. Музыка синтезируется в браузере. Персонажи и анимация созданы для этого выступления.</p><p><a href="https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web" target="_blank" rel="noreferrer">MediaPipe</a> · <a href="https://threejs.org/" target="_blank" rel="noreferrer">Three.js</a> · <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/denis/medium/MODEL_CARD" target="_blank" rel="noreferrer">Голос Denis</a></p></details>
     </dialog>
